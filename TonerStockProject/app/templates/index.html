@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toner Stock</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            max-width: 100vw;
+            overflow-x: hidden;
+        }
+
+        /* Button styling for quantity adjustments */
+        button {
+            width: 30px;
+            height: 30px;
+            background-color: #4CAF50;
+            color: white;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        /* Center the header title */
+        .header-title {
+            display: flex;
+            justify-content: center;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-size: 1.5em;
+            text-align: center;
+        }
+
+        a {
+            color: #3391FF;
+            font-weight: bold;
+        }
+
+        /* Notification bar styling */
+        .notification {
+            background-color: #ffdbdd;
+            color: #ec0101;
+            padding: 10px;
+            border: 1px solid #dc919c;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 1em;
+        }
+
+        /* Form and button styling */
+        form {
+            margin: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .submitButton, .snmpButton{
+            padding: 8px;
+            font-size: 1em;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            height: 36px;
+            width: auto;
+            background-color: #4CAF50;
+            color: white;
+            cursor: pointer;
+        }
+
+        .snmpButton {
+            background-color: #AF4CAB;
+        }
+
+        .snmpButton:hover {
+            background-color: #8e3f89;
+        }
+
+        /* Toner list container */
+        .toner-list {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: 750px;
+            border-top: 1px solid #ddd;
+            margin-top: 20px;
+        }
+
+        /* Row and header styles */
+        .row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 15px 0;
+            border-bottom: 1px solid #ddd;
+            font-size: 1em;
+        }
+
+        .header {
+            font-weight: bold;
+            background-color: #f0f0f0;
+        }
+
+        .toner-name, .quantity, .actions, .single, .double, .multi {
+            flex: 1;
+            text-align: center;
+            min-width: 100px;
+            max-width: 100px;
+        }
+
+        .printers {
+            /* Make printers column twice as wide as each of the other columns */
+            flex: 2;
+            text-align: center;
+            min-width: 150px;  /* or whatever minimum you like */
+}
+
+        /* Quantity display and button alignment */
+        .quantity-display {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        select {
+            padding: 8px;
+            font-size: 1em;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            width: 100%;
+        }
+
+        .location {
+            padding: 10px 0 0 0;
+        }
+
+        /* Dark mode styles */
+        @media (prefers-color-scheme: dark) {
+            body {
+                background-color: #333;
+                color: white;
+            }
+            .header {
+                font-weight: bold;
+                background-color: #202022;
+            }
+            select {
+                border: 1px solid #ccc;
+                background-color: #333;
+                color: white;
+            }
+            .notification {
+                background-color: #9f0e22;
+                color: #ffe5e5;
+                padding: 10px;
+                border: 1px solid #ffdde1;
+                border-radius: 5px;
+                margin-bottom: 20px;
+                width: 100%;
+                text-align: center;
+                font-size: 1em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Centered title -->
+    <div class="header-title">
+        <h1>Toner Stock</h1>
+    </div>
+
+    {% if out_of_stock_toners %}
+        <div class="notification">
+            <strong>WARNING:</strong> The following toners are out of stock:
+            {{ out_of_stock_toners | join(', ') }}
+        </div>
+    {% endif %}
+
+    <!-- Printer selection and show all toners button -->
+    <form action="/" method="POST">
+        <select id="printers" name="printer" onchange="this.form.submit()">
+            <option value="" disabled {% if not selected_printer %}selected{% endif %}>—Select a Printer—</option>
+            {% for printer_name, printer_model in printers %}
+                <option value="{{ printer_name }}" {% if selected_printer == printer_name %}selected{% endif %}>
+                    {{ printer_name }} - {{ printer_model }}
+                </option>
+            {% endfor %}
+        </select>
+    </form>
+
+    <div style="display: flex; gap: 10px; align-items: center;">
+        <form action="/" method="POST" style="margin: 0;">
+            <button class="submitButton" type="submit" name="show_all"> Show All Toners </button>
+        </form>
+
+        <button id="snmpButton" class="snmpButton" type="button">View SNMP Table</button>
+    </div>
+
+    <!-- Loading Notification -->
+    <div id="loadingMessage" style="display: none; margin-top: 10px; text-align: center; font-weight: bold; color: #ffffff;">
+        <div style="display: inline-block; width: 16px; height: 16px; border: 3px solid #ccc; border-top: 3px solid #28a745; border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle;"></div>
+         Loading SNMP Table... (may take a while)
+    </div>
+
+    <script>
+        document.getElementById("snmpButton").addEventListener("click", function () {
+            document.getElementById("loadingMessage").style.display = "block";
+            window.location.href = "/snmp";
+        });
+    </script>
+
+    <style>
+    @keyframes spin {
+        from { transform: rotate(0deg); }
+        to   { transform: rotate(360deg); }
+    }
+    </style>
+
+
+    <!-- Display printer location if a printer is selected -->
+    {% if location %}
+        <div class="location">
+            <strong>Location:</strong> {{ location }}
+        </div>
+    {% endif %}
+
+    {% if printer_ip %}
+    <div class="printer-info">
+        <strong><a href="http://{{ printer_ip }}" target="_blank" style="color: #3391FF">{{ printer_ip }}</a></strong>
+    </div>
+    {% endif %}
+
+    <!-- Toner List -->
+    <div class="toner-list">
+        <div class="row header">
+            <div class="toner-name">Toner Name</div>
+            <div class="quantity">Quantity</div>
+            <div class="actions">Actions</div>
+            <div class="single">Single</div>
+            <div class="double">Double</div>
+            <div class="multi">Multipack</div>
+            <div class="printers">Printers</div>
+        </div>
+
+        {% if selected_toners %}
+            {% for toner_name, toner_qty, url_single, url_double, url_multi in selected_toners %}
+            <div class="row">
+                <div class="toner-name">{{ toner_name }}</div>
+                <div class="quantity">{{ toner_qty }}</div>
+                <div class="actions">
+                    <form action="/" method="POST" class="quantity-display">
+                        <input type="hidden" name="toner_name" value="{{ toner_name }}">
+                        <input type="hidden" name="printer" value="{{ selected_printer }}">
+                        <button type="submit" name="action" value="subtract" style="background-color: #FF4C4C; color: white; border: 1px solid #ccc; border-radius: 5px; width: 30px; height: 30px; font-size: 1em; cursor: pointer;" onmouseover="this.style.backgroundColor='#D93636';" onmouseout="this.style.backgroundColor='#FF4C4C';">−</button><button type="submit" name="action" value="add">+</button>
+                    </form>
+                </div>
+                {% if url_single %}
+                    <div class="single"><a href="{{ url_single }}" target="_blank">Single</a></div>
+                {% else %}
+                    <div style="width:100px; height:50px"></div>
+                {% endif %}
+                {% if url_double %}
+                    <div class="double"><a href="{{ url_double }}" target="_blank">Double</a></div>
+                {% else %}
+                    <div style="width:100px; height:50px"></div>
+                {% endif %}
+                {% if url_multi %}
+                    <div class="multi"><a href="{{ url_multi }}" target="_blank">Multi</a></div>
+                {% else %}
+                    <div style="width:100px; height:50px"></div>
+                {% endif %}
+
+                <!-- NEW per-row dropdown: -->
+                <div class="printers">
+                    <form action="/" method="GET">
+                        <select name="printer" onchange="this.form.submit()">
+                            <option value="" disabled selected> — Select — </option>
+                            {% for pname, pmodel, pip in printers_per_toner[toner_name] %}
+                                <option value="{{ pname }}">{{ pname }} — {{ pmodel }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            {% for toner_name, toner_qty, url_single, url_double, url_multi in toners %}
+            <div class="row">
+                <div class="toner-name">{{ toner_name }}</div>
+                <div class="quantity">{{ toner_qty }}</div>
+                <div class="actions">
+                    <form action="/" method="POST" class="quantity-display">
+                        <input type="hidden" name="toner_name" value="{{ toner_name }}">
+                        <button type="submit" name="action" value="subtract" style="background-color: #FF4C4C; color: white; border: 1px solid #ccc; border-radius: 5px; width: 30px; height: 30px; font-size: 1em; cursor: pointer;" onmouseover="this.style.backgroundColor='#D93636';" onmouseout="this.style.backgroundColor='#FF4C4C';">−</button><button type="submit" name="action" value="add">+</button>
+                    </form>
+                </div>
+                {% if url_single %}
+                    <div class="single"><a href="{{ url_single }}" target="_blank">Single</a></div>
+                {% else %}
+                    <div style="width:100px; height:50px"></div>
+                {% endif %}
+                {% if url_double %}
+                    <div class="double"><a href="{{ url_double }}" target="_blank">Double</a></div>
+                {% else %}
+                    <div style="width:100px; height:50px"></div>
+                {% endif %}
+                {% if url_multi %}
+                    <div class="multi"><a href="{{ url_multi }}" target="_blank">Multi</a></div>
+                {% else %}
+                    <div style="width:100px; height:50px"></div>
+                {% endif %}
+
+                <!-- NEW per-row dropdown: -->
+                <div class="printers">
+                    <form action="/" method="GET">
+                        <select name="printer" onchange="this.form.submit()">
+                            <option value="" disabled selected> — Select — </option>
+                            {% for pname, pmodel, pip in printers_per_toner[toner_name] %}
+                                <option value="{{ pname }}">{{ pname }} — {{ pmodel }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+<script>
+document.getElementById('snmpButton').addEventListener('click', function () {
+    const loadingMessage = document.getElementById('snmpLoadingMessage');
+    loadingMessage.style.display = 'block';
+
+    fetch('/snmp')
+        .then(response => {
+            if (response.redirected) {
+                window.location.href = response.url;
+            } else {
+                return response.text().then(html => {
+                    document.open();
+                    document.write(html);
+                    document.close();
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            loadingMessage.textContent = 'An error occurred while loading SNMP data.';
+        });
+});
+</script>
+</body>
+</html>
